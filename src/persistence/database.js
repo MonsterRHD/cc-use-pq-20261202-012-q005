@@ -1,10 +1,10 @@
 import { DatabaseSync } from 'node:sqlite';
 import { closeSync, openSync, lstatSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { schema } from './schema.js';
+import { schema, SCHEMA_VERSION } from './schema.js';
 import { fail, integer } from '../contract.js';
 
-const VERSION = 1201;
+const VERSION = SCHEMA_VERSION;
 
 function privateFile(path) {
   const stats = lstatSync(path);

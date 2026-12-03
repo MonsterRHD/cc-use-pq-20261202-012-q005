@@ -19,18 +19,29 @@ import * as comparison from './reports/comparison.js';
 import * as quality from './reports/quality.js';
 import * as query from './reports/query.js';
 import * as integrity from './persistence/integrity.js';
+import * as handoff from './audit/handoff.js';
 
 const MUTATE = {
   'add-plot': plots.create, 'close-plot': plots.close, 'add-source': sources.add,
   'rotate-source': sources.rotate, 'retire-source': sources.retire,
   'open-assignment': schedule.open, 'cancel-assignment': schedule.cancel, 'review-anomaly': anomalies.conclude,
   'publish-report': publication.create, 'withdraw-report': publication.withdraw,
+  'handoff-open': handoff.open, 'open-handoff': handoff.open,
+  'handoff-create': handoff.open, 'create-handoff': handoff.open,
+  'handoff-approve': handoff.open, 'approve-handoff': handoff.open,
+  'publish-handoff': handoff.open,
+  'handoff-supplement': handoff.supplement, 'handoff-late': handoff.supplement,
+  'handoff-backfill': handoff.supplement, 'supplement-handoff': handoff.supplement,
+  'handoff-add': handoff.supplement, 'handoff-add-receipt': handoff.supplement,
+  'handoff-seal': handoff.seal, 'seal-handoff': handoff.seal, 'close-handoff': handoff.seal,
+  'handoff-close': handoff.seal,
 };
 const LOOKUP = {
   plots: plots.list, sources: sources.list, assignments: schedule.list, lane: queue.status,
   packets: queue.history, anomalies: anomalies.list, observations: query.series,
   quality:quality.dashboard,'quality-overview':quality.overview,preview: coverage.preview, reports: publication.list, report: publication.view,
   receipts:receipts.list,'source-timeline':sourceReview.timeline,'evidence-index':diagnosis.evidenceIndex,'compare-reports':comparison.compare,'report-source':comparison.sourceProof,
+  handoffs: handoff.list, handoff: handoff.view,
 };
 
 export class Center {
@@ -83,6 +94,12 @@ export class Center {
       if (Object.hasOwn(LOOKUP, action)) return LOOKUP[action](db, raw);
       if (action === 'calendar') return sourceReview.calendar(db,now(db,this.clock),raw);
       if (action === 'report-bundle') return bundle.prepare(db,raw,this.journal);
+      if (action === 'handoff-bundle' || action === 'handoff-export' || action === 'handoff-manifest' ||
+          action === 'handoff-issue' || action === 'issue-handoff') {
+        return handoff.prepareBundle(db,raw,this.journal);
+      }
+      if (action === 'handoff-supplement-proof') return handoff.supplementProof(db,raw,this.journal);
+      if (action === 'handoff-seal-proof') return handoff.sealProof(db,raw);
       if (action === 'historical-report') return historical.review(db,raw,this.journal);
       if (action === 'diagnose') return diagnosis.diagnosis(db,now(db,this.clock),raw,this.journal);
       if (action === 'verify-receipt') return receipts.verify(db,raw,this.journal);

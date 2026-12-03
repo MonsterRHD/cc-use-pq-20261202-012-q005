@@ -1,3 +1,5 @@
+export const SCHEMA_VERSION = 1202;
+
 export const schema = `
 CREATE TABLE settings (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
 INSERT INTO settings VALUES ('clock',0);
@@ -53,6 +55,40 @@ CREATE TABLE reports (
   ends INTEGER NOT NULL, revision INTEGER NOT NULL, summary TEXT NOT NULL, checksum TEXT NOT NULL,
   created INTEGER NOT NULL, status TEXT NOT NULL, prior INTEGER REFERENCES reports(number)
 );
+CREATE TABLE handovers (
+  number INTEGER PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  assignment TEXT NOT NULL REFERENCES assignments(code),
+  source TEXT NOT NULL,
+  epoch INTEGER NOT NULL,
+  created INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  sealed INTEGER,
+  revision INTEGER NOT NULL DEFAULT 1,
+  scope_checksum TEXT NOT NULL,
+  note TEXT,
+  seal_payload TEXT
+);
+CREATE TABLE handoff_items (
+  handover_number INTEGER NOT NULL REFERENCES handovers(number),
+  seq INTEGER NOT NULL,
+  checksum TEXT,
+  state TEXT NOT NULL,
+  receipt_number INTEGER,
+  receipt TEXT,
+  PRIMARY KEY(handover_number, seq)
+);
+CREATE TABLE handoff_supplements (
+  number INTEGER PRIMARY KEY,
+  handover_number INTEGER NOT NULL REFERENCES handovers(number),
+  seq INTEGER NOT NULL,
+  checksum TEXT NOT NULL,
+  receipt_number INTEGER,
+  receipt TEXT NOT NULL,
+  proof_hash TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  UNIQUE(handover_number, proof_hash)
+);
 CREATE TABLE journal (
   number INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL,
   details TEXT NOT NULL, previous TEXT NOT NULL, signature TEXT NOT NULL
@@ -64,4 +100,6 @@ CREATE INDEX source_epoch ON assignments(source,epoch,starts);
 CREATE INDEX observation_time ON observations(assignment,stamp);
 CREATE INDEX report_plot ON reports(plot,starts,ends,revision);
 CREATE INDEX anomaly_state ON anomalies(state,number);
+CREATE INDEX handover_assignment ON handovers(assignment,number);
+CREATE INDEX handoff_item_seq ON handoff_items(handover_number,seq);
 `;

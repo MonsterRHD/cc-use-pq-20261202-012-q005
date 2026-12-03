@@ -5,6 +5,8 @@ import * as archive from './persistence/archive.js';
 import { Center } from './center.js';
 import * as deliveryRecovery from './ingest/recovery.js';
 import { verifyBundle } from './reports/bundle.js';
+import { verifyHandoff } from './audit/handoff.js';
+import { receiptPublic } from './ingest/wire.js';
 import { Outbox } from './ingest/outbox.js';
 import { createServer, listen } from './ingest/transport.js';
 
@@ -12,15 +14,21 @@ const HELP = `fieldwatch-ledger
   demo
   init <账本路径> <签章材料文件>
   key <输出文件>
+  public-key <账本路径> <签章材料文件> <公钥输出文件>
   operate <账本> <签章材料> <动作> [JSON文件]
   serve <账本> <签章材料> <本机端口>
   freeze <账本> <签章材料> <备份路径> <清单路径>
   verify-copy <账本> <签章材料> <备份路径> <清单路径>
+  verify-bundle <中心公钥文件> <报告包文件>
+  verify-handoff <中心公钥文件> <交接清单文件> [后补/封存证书文件...]
   submit <账本> <签章材料> <帧JSON>
   outbox <目录> <配置JSON> append <读数JSON>
   outbox <目录> <配置JSON> report
   outbox <目录> <配置JSON> send <端口> [数量]
 需要规范 JSON 文件，可使用 API 或 canonical 函数生成。
+离线交接：operate handoff-open 核准序号 -> operate handoff-bundle 导出最小清单
+  -> 审核机 verify-handoff 用登记的中心公钥独立核验；handoff-supplement 针对本次交接
+  后补真实回执，handoff-seal 封存。
 `;
 
 function key(path) {
@@ -42,6 +50,29 @@ async function run(args) {
   }
   if (mode==='verify-bundle' && rest.length===2) {
     return verifyBundle(readPrivate(rest[0],88).toString('ascii'),load(rest[1],16*1024*1024));
+  }
+  if (mode === 'public-key' && rest.length === 3) {
+    const [path, keyfile, output] = rest;
+    const center = new Center(path, key(keyfile), undefined, false);
+    try {
+      const publicKey = receiptPublic(center.journal.secret);
+      return { publicKey, output: save(output, publicKey) };
+    } finally {
+      center.close();
+    }
+  }
+  if ((mode === 'verify-handoff' || mode === 'verify-handoff-bundle' || mode === 'handoff-verify') && rest.length >= 2) {
+    const publicKey = readPrivate(rest[0], 128).toString('ascii').trim();
+    if (!/^[a-f0-9]{88}$/.test(publicKey)) fail('receipt', '中心公开信任材料格式不符');
+    const pieces = rest.slice(1).map(file => {
+      const bytes = readPrivate(file, 8 * 1024 * 1024);
+      try {
+        return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      } catch {
+        fail('encoding', '交接证据文件不可解析');
+      }
+    });
+    return verifyHandoff(publicKey, pieces.length === 1 ? pieces[0] : pieces);
   }
   if (mode === 'outbox' && rest.length >= 3) {
     const [folder, config, action, ...options] = rest;
